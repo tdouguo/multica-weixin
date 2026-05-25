@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Multica Weixin 控制台</title>
+    <link rel="stylesheet" href="/assets/console.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="login-panel" id="login-panel">
+        <div class="brand-mark" aria-hidden="true">MW</div>
+        <h1>Multica Weixin 控制台</h1>
+        <p>用管理员令牌查看全部绑定与任务；普通用户令牌只显示已分配范围。</p>
+        <form id="login-form" class="login-form">
+          <label for="token">访问令牌</label>
+          <div class="token-row">
+            <input id="token" name="token" type="password" autocomplete="off" placeholder="Bearer token" />
+            <button type="submit">进入</button>
+          </div>
+          <p class="form-error" id="login-error"></p>
+        </form>
+      </section>
+
+      <section class="console hidden" id="console">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Multica Gateway</p>
+            <h1>任务与微信投递控制台</h1>
+          </div>
+          <div class="user-chip" id="user-chip"></div>
+        </header>
+
+        <section class="metrics" aria-label="概览">
+          <article>
+            <span>绑定</span>
+            <strong id="metric-bindings">0</strong>
+          </article>
+          <article>
+            <span>任务</span>
+            <strong id="metric-tasks">0</strong>
+          </article>
+          <article>
+            <span>开放</span>
+            <strong id="metric-open">0</strong>
+          </article>
+        </section>
+
+        <section class="workspace">
+          <aside class="sidebar">
+            <div class="section-title">
+              <h2>绑定</h2>
+              <button type="button" class="ghost-button" id="refresh">刷新</button>
+            </div>
+            <div class="binding-list" id="binding-list"></div>
+          </aside>
+
+          <section class="task-pane">
+            <div class="section-title">
+              <h2>任务</h2>
+              <span id="task-filter-label"></span>
+            </div>
+            <div class="task-list" id="task-list"></div>
+          </section>
+
+          <section class="detail-pane">
+            <div class="detail-empty" id="detail-empty">选择一个任务查看消息记录。</div>
+            <article class="detail-card hidden" id="detail-card">
+              <div class="detail-heading">
+                <div>
+                  <p id="detail-binding"></p>
+                  <h2 id="detail-title"></h2>
+                </div>
+                <span id="detail-status"></span>
+              </div>
+              <div class="messages" id="messages"></div>
+            </article>
+
+            <form class="compose" id="compose-form">
+              <label for="message">发送消息</label>
+              <textarea id="message" name="message" rows="4" placeholder="直接发送会创建新任务；以 @taskid 开头会追加到已有任务。"></textarea>
+              <div class="compose-actions">
+                <span id="reply-preview"></span>
+                <button type="submit">发送</button>
+              </div>
+            </form>
+          </section>
+        </section>
+      </section>
+    </main>
+    <script src="/assets/console.js" defer></script>
+  </body>
+</html>

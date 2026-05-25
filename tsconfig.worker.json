@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "noEmit": true
+  },
+  "include": ["src/worker.ts", "src/delivery.ts", "src/formatter.ts", "src/types.ts"]
+}

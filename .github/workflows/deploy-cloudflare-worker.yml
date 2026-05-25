@@ -1,0 +1,147 @@
+name: Deploy Cloudflare Worker
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multica-weixin-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      WEBHOOK_SHARED_SECRET: ${{ secrets.WEBHOOK_SHARED_SECRET }}
+      OPENCLAW_HTTP_TOKEN: ${{ secrets.OPENCLAW_HTTP_TOKEN }}
+      CF_WORKER_NAME: ${{ vars.CF_WORKER_NAME || 'multica-weixin' }}
+      CF_D1_DATABASE_NAME: ${{ vars.CF_D1_DATABASE_NAME || 'multica-weixin' }}
+      CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+      CF_KV_NAMESPACE_ID: ${{ vars.CF_KV_NAMESPACE_ID }}
+      CF_R2_BUCKET_NAME: ${{ vars.CF_R2_BUCKET_NAME || 'multica-weixin-payloads' }}
+      OPENCLAW_HTTP_URL: ${{ vars.OPENCLAW_HTTP_URL }}
+      OPENCLAW_HTTP_FORMAT: ${{ vars.OPENCLAW_HTTP_FORMAT || 'generic' }}
+      DELIVERY_TEXT_CHUNK_CHARS: ${{ vars.DELIVERY_TEXT_CHUNK_CHARS || '3000' }}
+      DELIVERY_MAX_CHUNKS: ${{ vars.DELIVERY_MAX_CHUNKS || '20' }}
+      R2_ARCHIVE_THRESHOLD_BYTES: ${{ vars.R2_ARCHIVE_THRESHOLD_BYTES || '65536' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate server build
+        run: npm run typecheck
+
+      - name: Validate Worker build
+        run: npm run typecheck:worker
+
+      - name: Test
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build server output
+        run: npm run build
+
+      - name: Generate Wrangler config and runtime secrets
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+
+          const missing = [];
+          function required(name) {
+            const value = process.env[name];
+            if (!value) missing.push(name);
+            return value || "";
+          }
+          function optional(name, fallback) {
+            return process.env[name] || fallback;
+          }
+          function tomlString(value) {
+            return JSON.stringify(value);
+          }
+
+          required("CLOUDFLARE_ACCOUNT_ID");
+          required("CLOUDFLARE_API_TOKEN");
+
+          const workerName = optional("CF_WORKER_NAME", "multica-weixin");
+          const d1Name = optional("CF_D1_DATABASE_NAME", "multica-weixin");
+          const d1Id = required("CF_D1_DATABASE_ID");
+          const kvId = required("CF_KV_NAMESPACE_ID");
+          const r2Bucket = optional("CF_R2_BUCKET_NAME", "multica-weixin-payloads");
+          const openClawUrl = required("OPENCLAW_HTTP_URL");
+          const openClawFormat = optional("OPENCLAW_HTTP_FORMAT", "generic");
+
+          if (!["generic", "weixin-sendmessage"].includes(openClawFormat)) {
+            throw new Error("OPENCLAW_HTTP_FORMAT must be generic or weixin-sendmessage");
+          }
+
+          const secrets = {
+            ADMIN_TOKEN: required("ADMIN_TOKEN"),
+            WEBHOOK_SHARED_SECRET: required("WEBHOOK_SHARED_SECRET"),
+          };
+          if (process.env.OPENCLAW_HTTP_TOKEN) {
+            secrets.OPENCLAW_HTTP_TOKEN = process.env.OPENCLAW_HTTP_TOKEN;
+          }
+
+          if (missing.length) {
+            throw new Error(`Missing required GitHub secrets or variables: ${missing.join(", ")}`);
+          }
+
+          const wranglerToml = `name = ${tomlString(workerName)}
+          main = "src/worker.ts"
+          compatibility_date = "2026-05-25"
+
+          [vars]
+          OPENCLAW_HTTP_URL = ${tomlString(openClawUrl)}
+          OPENCLAW_HTTP_FORMAT = ${tomlString(openClawFormat)}
+          DELIVERY_TEXT_CHUNK_CHARS = ${tomlString(optional("DELIVERY_TEXT_CHUNK_CHARS", "3000"))}
+          DELIVERY_MAX_CHUNKS = ${tomlString(optional("DELIVERY_MAX_CHUNKS", "20"))}
+          R2_ARCHIVE_THRESHOLD_BYTES = ${tomlString(optional("R2_ARCHIVE_THRESHOLD_BYTES", "65536"))}
+
+          [[d1_databases]]
+          binding = "DB"
+          database_name = ${tomlString(d1Name)}
+          database_id = ${tomlString(d1Id)}
+
+          [[kv_namespaces]]
+          binding = "DEDUP_KV"
+          id = ${tomlString(kvId)}
+
+          [[r2_buckets]]
+          binding = "PAYLOAD_BUCKET"
+          bucket_name = ${tomlString(r2Bucket)}
+          `;
+
+          fs.writeFileSync("wrangler.toml", wranglerToml);
+          fs.writeFileSync(".cloudflare-secrets.json", JSON.stringify(secrets));
+          NODE
+
+      - name: Apply D1 schema
+        run: npx wrangler d1 execute "$CF_D1_DATABASE_NAME" --remote --file cloudflare/schema.sql --yes
+
+      - name: Deploy Worker
+        run: npx wrangler deploy --config wrangler.toml --secrets-file .cloudflare-secrets.json
+
+      - name: Remove generated secret file
+        if: always()
+        run: rm -f .cloudflare-secrets.json wrangler.toml

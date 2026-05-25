@@ -1,0 +1,23 @@
+name = "multica-weixin"
+main = "src/worker.ts"
+compatibility_date = "2026-05-25"
+
+[vars]
+OPENCLAW_HTTP_URL = "https://openclaw.example.com/openclaw/send"
+OPENCLAW_HTTP_FORMAT = "generic"
+DELIVERY_TEXT_CHUNK_CHARS = "3000"
+DELIVERY_MAX_CHUNKS = "20"
+R2_ARCHIVE_THRESHOLD_BYTES = "65536"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "multica-weixin"
+database_id = "replace-with-d1-database-id"
+
+[[kv_namespaces]]
+binding = "DEDUP_KV"
+id = "replace-with-kv-namespace-id"
+
+[[r2_buckets]]
+binding = "PAYLOAD_BUCKET"
+bucket_name = "multica-weixin-payloads"

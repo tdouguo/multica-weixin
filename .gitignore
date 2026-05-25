@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.wrangler-dry-run/
+output/
+.cloudflare-secrets.json
+.env
+data/
+*.log
+*.tgz
